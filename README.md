@@ -2,8 +2,6 @@
 
 [English](README_EN.md) · [Documentación](docs/SPA-ES)
 
-[![Tests]([https://github.com/leonardo-gaspar-mejia/Robotics_Toolbox_Casio/actions/workflows/tests.yml/badge.svg)](https://github.com/leonardo-gaspar-mejia/Robotics_Toolbox_Casio/actions/workflows/tests.yml](https://github.com/leonardo-gaspar-mejia/Robotics_kinematics/tree/master/tests))
-
 **Toolbox ligera de matemáticas y robótica para la Casio fx-CG50:** matrices, cálculo simbólico, transformaciones espaciales y cinemática de manipuladores en el Python de la calculadora.
 
 | Información | Detalle |
