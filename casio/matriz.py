@@ -1,4 +1,5 @@
-from syms import suma, resta, producto, es_cero, es_uno, evaluar, simplificar as simplificar_expresion, ExpresionSimbolica, _mismo_termino
+from syms import (suma, resta, producto, es_cero, es_uno, evaluar,
+    simplificar as simplificar_expresion, ExpresionSimbolica, _mismo_termino, factorizar as factorizar_expresion)
 from formato import texto_compacto, crear_mapa_compacto, texto_completo
 
 
@@ -276,7 +277,7 @@ class Matriz:
     # REPRESENTACION NIVEL 0
     # =========================================================
 
-    def _textos_completos(self, grados=False):
+    def _textos_completos(self, grados=False, factorizar=False):
 
         textos = []
 
@@ -286,12 +287,12 @@ class Matriz:
 
             for j in range(self.columnas):
 
-                fila.append(
-                    texto_completo(
-                        self[i, j],
-                        grados=grados
-                    )
-                )
+                valor = self[i, j]
+
+                if factorizar:
+                    valor = factorizar_expresion(valor)
+
+                fila.append(texto_completo(valor, grados=grados))
 
             textos.append(fila)
 
@@ -376,9 +377,14 @@ class Matriz:
         return elementos
 
 
-    def _textos_compactos(self, grados=False):
+    def _textos_compactos(self, grados=False, factorizar=False):
 
         elementos = self._elementos_matriz()
+
+        if factorizar:
+
+            for i in range(len(elementos)):
+                elementos[i] = factorizar_expresion(elementos[i])
 
         mapa = crear_mapa_compacto(
             elementos
@@ -472,9 +478,9 @@ class Matriz:
     # MOSTRAR AUTOMATICO
     # =========================================================
 
-    def mostrar(self, grados=False):
+    def mostrar(self, grados=False, factorizar = False):
 
-        textos = self._textos_completos(grados)
+        textos = self._textos_completos(grados, factorizar)
 
         for i in range(self.filas):
 
@@ -487,40 +493,31 @@ class Matriz:
 
             if longitud > MAX_FILA_NIVEL0:
 
-                # -------------------------------------------------
-                # NIVEL 1
-                # -------------------------------------------------
+                textos_compactos = (self._textos_compactos(grados, factorizar))
 
-                textos_compactos = (
-                    self._textos_compactos(grados)
-                )
-
-                self._mostrar_nivel1(
-                    textos_compactos
-                )
+                self._mostrar_nivel1(textos_compactos)
                 return
-
-        # -------------------------------------------------
-        # NIVEL 0
-        # -------------------------------------------------
 
         self._mostrar_nivel0(
             textos
         )
 
-
-    # =========================================================
     # OPERACIONES MATRICIALES
-    # =========================================================
 
-    def determinante(self):
+    def determinante(self, factorizado=False):
 
         if self.filas != self.columnas:
             raise ValueError("La matriz debe ser cuadrada")
 
         # Casos base
         if self.filas == 1:
-            return simplificar_expresion(self[0, 0])
+            resultado = simplificar_expresion(self[0, 0])
+
+            if factorizado:
+
+                return factorizar_expresion(resultado)
+
+            return resultado
 
         if self.filas == 2:
             diagonal_principal = producto(
@@ -533,9 +530,12 @@ class Matriz:
                 self[1, 0]
             )
 
-            return simplificar_expresion(
-                resta(diagonal_principal, diagonal_secundaria)
-            )
+            resultado = simplificar_expresion(resta(diagonal_principal, diagonal_secundaria))
+
+            if factorizado:
+                return factorizar_expresion(resultado)
+
+            return resultado
 
         # Buscar la fila o columna con más ceros.
         tipo_expansion = "fila"
@@ -624,7 +624,12 @@ class Matriz:
         if len(terminos) == 0:
             return 0
 
-        return simplificar_expresion(suma(*terminos))
+        resultado = simplificar_expresion(suma(*terminos))
+
+        if factorizado:
+            return factorizar_expresion(resultado)
+
+        return resultado
 
 
     def p_m(*matrices):

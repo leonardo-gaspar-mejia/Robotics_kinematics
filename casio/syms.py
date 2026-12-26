@@ -1421,7 +1421,6 @@ def suma(*elementos):
 
     return resultado
 
-
 def resta(*elementos):
 
     if len(elementos) == 0:
@@ -1433,3 +1432,457 @@ def resta(*elementos):
         terminos.append(crear_negativo(elemento))
 
     return suma(*terminos)
+
+def _entradas_factores(factores):
+
+    resultado = []
+
+    for factor in _agrupar_factores(factores):
+
+        if (isinstance(factor, Potencia) and es_numero(factor.exponente) and int(factor.exponente) == factor.exponente):
+            resultado.append([factor.base, int(factor.exponente)])
+        else:
+            resultado.append([factor, 1])
+
+    return resultado
+
+
+def _factores_desde_entradas(entradas):
+
+    factores = []
+
+    for base, exponente in entradas:
+
+        if exponente == 1:
+            factores.append(base)
+
+        elif exponente > 1:
+            factores.append(Potencia(base, exponente))
+
+    return factores
+
+
+def _factorizar_cuadrado_suma(expresion):
+    terminos = _terminos_aditivos(expresion)
+
+    if len(terminos) < 3 or len(terminos) > 10:
+        return None
+
+    cuadrados = []
+    cruzados = []
+
+    for signo_aditivo, termino in terminos:
+
+        signo, coeficiente, factores = (
+            _descomponer_producto(termino)
+        )
+
+        signo = signo * signo_aditivo
+
+        entradas = _entradas_factores(factores)
+
+        if signo != 1:
+            return None
+
+        if (
+            coeficiente == 1
+            and len(entradas) == 1
+            and entradas[0][1] == 2
+        ):
+
+            base = entradas[0][0]
+
+            for existente in cuadrados:
+                if _mismo_termino(base, existente):
+                    return None
+
+            cuadrados.append(base)
+
+        elif (
+            coeficiente == 2
+            and len(entradas) == 2
+            and entradas[0][1] == 1
+            and entradas[1][1] == 1
+        ):
+
+            cruzados.append((
+                entradas[0][0],
+                entradas[1][0]
+            ))
+
+        else:
+            return None
+
+    cantidad = len(cuadrados)
+
+    if cantidad < 2:
+        return None
+
+    if cantidad * (cantidad + 1) // 2 != len(terminos):
+        return None
+
+    for i in range(cantidad):
+
+        for j in range(i + 1, cantidad):
+
+            encontrado = False
+
+            for a, b in cruzados:
+
+                coincide = (
+                    _mismo_termino(a, cuadrados[i])
+                    and _mismo_termino(b, cuadrados[j])
+                ) or (
+                    _mismo_termino(a, cuadrados[j])
+                    and _mismo_termino(b, cuadrados[i])
+                )
+
+                if coincide:
+                    encontrado = True
+                    break
+
+            if not encontrado:
+                return None
+
+    base = cuadrados[0]
+
+    for elemento in cuadrados[1:]:
+        base = crear_suma(base, elemento)
+
+    return Potencia(base, 2)
+
+
+def _factorizar_factor_comun(expresion):
+
+    terminos = _terminos_aditivos(expresion)
+
+    if len(terminos) < 2 or len(terminos) > MAX_TERMINOS_EXPANSION:
+        return None
+
+    descompuestos = []
+
+    for signo_aditivo, termino in terminos:
+
+        signo, coeficiente, factores = (
+            _descomponer_producto(termino)
+        )
+
+        descompuestos.append([
+            signo_aditivo * signo,
+            coeficiente,
+            _entradas_factores(factores)
+        ])
+
+    comunes = []
+
+    for base, exponente in descompuestos[0][2]:
+
+        minimo = exponente
+
+        for signo, coeficiente, entradas in descompuestos[1:]:
+
+            encontrado = 0
+
+            for otra_base, otro_exponente in entradas:
+
+                if _mismo_termino(base, otra_base):
+                    encontrado = otro_exponente
+                    break
+
+            if encontrado < minimo:
+                minimo = encontrado
+
+        if minimo > 0:
+            comunes.append([base, minimo])
+
+    if len(comunes) == 0:
+        return None
+
+    restantes = []
+
+    for signo, coeficiente, entradas in descompuestos:
+
+        factores_restantes = []
+
+        for base, exponente in entradas:
+
+            restante = exponente
+
+            for base_comun, exponente_comun in comunes:
+
+                if _mismo_termino(base, base_comun):
+                    restante -= exponente_comun
+                    break
+
+            if restante > 0:
+                factores_restantes.append([base, restante])
+
+        restantes.append(_construir_producto( signo * coeficiente, _factores_desde_entradas(factores_restantes)))
+
+    expresion_restante = suma(*restantes)
+
+    cuadrado = _factorizar_cuadrado_suma(expresion_restante)
+
+    if cuadrado is not None:
+        expresion_restante = cuadrado
+
+    factor_comun = _construir_producto(1, _factores_desde_entradas(comunes))
+    return Expresion("*", factor_comun, expresion_restante)
+
+
+def factorizar(expresion):
+    if not isinstance(expresion, Expresion):
+        return expresion
+
+    if expresion.operador not in ("+", "-"):
+        return expresion
+
+    cuadrado = _factorizar_cuadrado_suma(expresion)
+
+    if cuadrado is not None:
+        return cuadrado
+
+    comun = _factorizar_factor_comun(expresion)
+
+    if comun is not None:
+        return comun
+
+    return expresion
+
+def _quitar_factores(entradas, objetivos):
+    """Elimina factores concretos y sus exponentes de una lista."""
+
+    restantes = []
+
+    for base, exponente in entradas:
+        quitar = 0
+
+        for objetivo, exp_objetivo in objetivos:
+            if _mismo_termino(base, objetivo):
+                quitar += exp_objetivo
+
+        if quitar > exponente:
+            return None
+
+        if exponente > quitar:
+            restantes.append([base, exponente - quitar])
+
+    # Comprobar que no haya objetivos ausentes.
+    for objetivo, exp_objetivo in objetivos:
+        disponibles = 0
+        necesarios = 0
+
+        for base, exponente in entradas:
+            if _mismo_termino(base, objetivo):
+                disponibles += exponente
+
+        for otra_base, otro_exponente in objetivos:
+            if _mismo_termino(objetivo, otra_base):
+                necesarios += otro_exponente
+
+        if disponibles < necesarios:
+            return None
+
+    return restantes
+
+def _identidad_determinante_3R(terminos):
+
+    if len(terminos) != 4:
+        return None
+
+    datos = []
+
+    for signo_aditivo, termino in terminos:
+        signo, coeficiente, factores = _descomponer_producto(termino)
+        datos.append((
+            signo_aditivo * signo,
+            coeficiente,
+            _entradas_factores(factores)
+        ))
+
+    for i in range(4):
+        signo_1, coef_1, e1 = datos[i]
+
+        if signo_1 != 1 or coef_1 != 2:
+            continue
+
+        # Término 1: 2*cos(C)*cos(A)*sin(C)*R3.
+        for cos_a, exp_a in e1:
+            if not isinstance(cos_a, Cos) or exp_a < 1:
+                continue
+
+            A = cos_a.argumento
+
+            for cos_c, exp_c in e1:
+                if not isinstance(cos_c, Cos) or exp_c < 1:
+                    continue
+
+                C = cos_c.argumento
+
+                for sin_c, exp_s in e1:
+                    if not isinstance(sin_c, Sin) or exp_s < 1:
+                        continue
+                    if not _mismo_termino(sin_c.argumento, C):
+                        continue
+
+                    # Obtener B de C=A+B.
+                    if not isinstance(C, Expresion) or C.operador != "+":
+                        continue
+
+                    if _mismo_termino(C.izquierda, A):
+                        B = C.derecha
+                    elif _mismo_termino(C.derecha, A):
+                        B = C.izquierda
+                    else:
+                        continue
+
+                    r3 = _quitar_factores(
+                        e1,
+                        [(cos_a, 1), (cos_c, 1), (sin_c, 1)]
+                    )
+                    if r3 is None:
+                        continue
+
+                    factores_r3 = _factores_desde_entradas(r3)
+
+                    for j in range(4):
+                        if j == i:
+                            continue
+
+                        signo_2, coef_2, e2 = datos[j]
+                        if signo_2 != 1 or coef_2 != 1:
+                            continue
+
+                        # Término 2: cos(A)^2*sin(C)*R2.
+                        r2 = _quitar_factores(
+                            e2,
+                            [(Cos(A), 2), (Sin(C), 1)]
+                        )
+                        if r2 is None:
+                            continue
+
+                        factores_r2 = _factores_desde_entradas(r2)
+
+                        for k in range(4):
+                            if k == i or k == j:
+                                continue
+
+                            signo_3, coef_3, e3 = datos[k]
+                            if signo_3 != -1 or coef_3 != 1:
+                                continue
+
+                            # Término 3: -cos(C)*cos(A)*sin(A)*R2.
+                            r2_comprobacion = _quitar_factores(
+                                e3,
+                                [
+                                    (Cos(C), 1),
+                                    (Cos(A), 1),
+                                    (Sin(A), 1)
+                                ]
+                            )
+                            if r2_comprobacion is None:
+                                continue
+
+                            if not _mismos_factores(
+                                factores_r2,
+                                _factores_desde_entradas(r2_comprobacion)
+                            ):
+                                continue
+
+                            m = 6 - i - j - k
+                            signo_4, coef_4, e4 = datos[m]
+
+                            if signo_4 != -1 or coef_4 != 1:
+                                continue
+
+                            # Término 4: -cos(C)*sin(B+2*A)*R3.
+                            dos_a = producto(2, A)
+                            angulos_d = [
+                                crear_suma(B, dos_a),
+                                crear_suma(dos_a, B)
+                            ]
+
+                            r3_comprobacion = None
+
+                            for angulo_d in angulos_d:
+                                r3_comprobacion = _quitar_factores(
+                                    e4,
+                                    [(Cos(C), 1), (Sin(angulo_d), 1)]
+                                )
+                                if r3_comprobacion is not None:
+                                    break
+
+                            if r3_comprobacion is None:
+                                continue
+
+                            if not _mismos_factores(
+                                factores_r3,
+                                _factores_desde_entradas(r3_comprobacion)
+                            ):
+                                continue
+
+                            termino_r3 = _construir_producto(
+                                1,
+                                factores_r3 + [Cos(C), Sin(B)]
+                            )
+                            termino_r2 = _construir_producto(
+                                1,
+                                factores_r2 + [Cos(A), Sin(B)]
+                            )
+
+                            # Factorizar extrae sin(B) como factor común.
+                            return factorizar(suma(termino_r3, termino_r2))
+
+    return None
+
+def _simplificar_trigonometrico_recursivo(expresion):
+
+    if es_numero(expresion) or isinstance(expresion, Syms):
+        return expresion
+
+    if isinstance(expresion, Sin):
+        return crear_seno(
+            _simplificar_trigonometrico_recursivo(expresion.argumento)
+        )
+
+    if isinstance(expresion, Cos):
+        return crear_coseno(
+            _simplificar_trigonometrico_recursivo(expresion.argumento)
+        )
+
+    if isinstance(expresion, Potencia):
+        return Potencia(
+            _simplificar_trigonometrico_recursivo(expresion.base),
+            _simplificar_trigonometrico_recursivo(expresion.exponente)
+        )
+
+    if isinstance(expresion, Expresion):
+        izquierda = _simplificar_trigonometrico_recursivo(
+            expresion.izquierda
+        )
+
+        if expresion.operador == "neg":
+            return Expresion("neg", izquierda)
+
+        derecha = _simplificar_trigonometrico_recursivo(
+            expresion.derecha
+        )
+
+        nodo = Expresion(expresion.operador, izquierda, derecha)
+
+        if expresion.operador in ("+", "-"):
+            resultado = _identidad_determinante_3R(
+                _terminos_aditivos(nodo)
+            )
+            if resultado is not None:
+                return resultado
+
+        return nodo
+
+    raise TypeError(
+        "Tipo de expresión no soportado: " + str(type(expresion))
+    )
+
+
+def simplificar_trigonometrico(expresion):
+    return _simplificar_trigonometrico_recursivo(expresion)

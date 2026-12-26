@@ -1,6 +1,4 @@
 # Pruebas de presentación para ejecutar en la Casio fx-CG50.
-# Requiere que T06 exista antes de llamar a estas funciones.
-# No utiliza gc ni depende de funciones que hayan mostrado incompatibilidad.
 
 
 def medir_elementos(M):
